@@ -125,6 +125,16 @@ fn pinned_languages_take_their_pigment_over_their_hue() {
         render_mix(&[("HTML", Some("#e34c26"), 1.0)]),
         render_mix(&[("Jupyter Notebook", Some("#da5b0b"), 1.0)])
     );
+    // Typst's teal would be blue; it is pinned to green with Vue.
+    assert_eq!(
+        render_mix(&[("Typst", Some("#239dad"), 1.0)]),
+        render_mix(&[("Vue", Some("#41b883"), 1.0)])
+    );
+    // C stays black whatever color GitHub gives it.
+    assert_eq!(
+        render_mix(&[("C", Some("#f34b7d"), 1.0)]),
+        render_mix(&[("Unrecognized", None, 1.0)])
+    );
     // Vue is pinned to green, which no other pigment draws.
     for other_mix in [
         RED_MIX,

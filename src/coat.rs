@@ -175,7 +175,8 @@ const BRIGHT_PURPLE_RAMP: [[u8; 4]; 3] = [
 
 /// Languages pinned to a pigment by name, ahead of the hue rule. Every other language
 /// still takes the pigment nearest its GitHub color.
-const LANGUAGE_PIGMENTS: [(&str, Pigment); 9] = [
+const LANGUAGE_PIGMENTS: [(&str, Pigment); 11] = [
+    ("C", Pigment::Sumi),
     ("HTML", Pigment::Orenji),
     ("JavaScript", Pigment::Ki),
     ("Jupyter Notebook", Pigment::Orenji),
@@ -184,6 +185,7 @@ const LANGUAGE_PIGMENTS: [(&str, Pigment); 9] = [
     ("Ruby", Pigment::Beni),
     ("Rust", Pigment::Murasaki),
     ("TypeScript", Pigment::Ai),
+    ("Typst", Pigment::Midori),
     ("Vue", Pigment::Midori),
 ];
 
