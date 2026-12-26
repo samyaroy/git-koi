@@ -34,6 +34,8 @@ pub struct AccountSnapshot {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LanguageColor(pub [u8; 3]);
 
+// Callers of the library already use `try_from`, so the conversion stays.
+#[allow(clippy::try_from_instead_of_from_str)]
 impl TryFrom<&str> for LanguageColor {
     type Error = String;
 
