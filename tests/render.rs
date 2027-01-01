@@ -135,6 +135,11 @@ fn pinned_languages_take_their_pigment_over_their_hue() {
         render_mix(&[("C", Some("#f34b7d"), 1.0)]),
         render_mix(&[("Unrecognized", None, 1.0)])
     );
+    // Kotlin stays purple with Rust whatever color GitHub gives it.
+    assert_eq!(
+        render_mix(&[("Kotlin", Some("#41b883"), 1.0)]),
+        render_mix(&[("Rust", Some("#dea584"), 1.0)])
+    );
     // Vue is pinned to green, which no other pigment draws.
     for other_mix in [
         RED_MIX,
