@@ -35,6 +35,26 @@ fn language_shares_count_only_eligible_projects() {
 }
 
 #[test]
+fn each_repository_splits_one_vote_across_its_languages_by_size() {
+    let mut account_snapshot: AccountSnapshot = serde_json::from_str(ACCOUNT_JSON).unwrap();
+    account_snapshot.repositories.truncate(2);
+    // The first repository is far larger, yet both count once.
+    account_snapshot.repositories[0].language_sizes =
+        BTreeMap::from([("Kotlin".to_owned(), 250_000), ("Vue".to_owned(), 750_000)]);
+    account_snapshot.repositories[1].language_sizes = BTreeMap::from([("Vue".to_owned(), 10)]);
+
+    let expected_shares = BTreeMap::from([("Kotlin".to_owned(), 0.125), ("Vue".to_owned(), 0.875)]);
+    assert_eq!(
+        calculate_language_shares(&account_snapshot).unwrap(),
+        expected_shares
+    );
+
+    let snapshot_bytes = serde_json::to_vec(&account_snapshot).unwrap();
+    let restored_snapshot: AccountSnapshot = serde_json::from_slice(&snapshot_bytes).unwrap();
+    assert_eq!(restored_snapshot, account_snapshot);
+}
+
+#[test]
 fn language_shares_stay_identical_after_reordering_and_duplicate_observations() {
     let mut account_snapshot: AccountSnapshot = serde_json::from_str(ACCOUNT_JSON).unwrap();
     let original_shares = calculate_language_shares(&account_snapshot).unwrap();
