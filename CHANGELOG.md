@@ -8,6 +8,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Every language in a repository colors the koi, not only its main one. Each
+  repository still has one vote, split across its languages by bytes of code.
 - The koi swims laps of a circle on Mondays and a D-loop on every other day:
   over the top of a dome, a turn down, straight back across the middle, and a
   turn up into the dome again. `select_route` chooses the route from the

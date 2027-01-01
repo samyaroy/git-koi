@@ -195,6 +195,27 @@ fn missing_repository_fields_fail_instead_of_guessing() {
 }
 
 #[test]
+fn every_language_in_a_repository_is_collected_with_its_size_and_color() {
+    let mut github = RecordedGitHub::new();
+    github.owned_pages[1]["nodes"][0]["languages"]["edges"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "size": 300, "node": { "name": "Kotlin", "color": "#A97BFF" } }));
+    let account_snapshot = collect_account_snapshot(&github, LOGIN, date("2026-01-03")).unwrap();
+
+    assert!(
+        account_snapshot
+            .repositories
+            .iter()
+            .any(|repository| repository.language_sizes.get("Kotlin") == Some(&300))
+    );
+    assert_eq!(
+        account_snapshot.language_colors.as_ref().unwrap()["Kotlin"],
+        Some(LanguageColor([0xa9, 0x7b, 0xff]))
+    );
+}
+
+#[test]
 fn two_colors_for_one_language_fail() {
     let mut github = RecordedGitHub::new();
     github.owned_pages[1]["nodes"][0]["primaryLanguage"]["color"] = json!("#000000");
@@ -416,6 +437,10 @@ fn repository_node(repository_id: u64, is_fork: bool, language: Option<&str>) ->
         "visibility": "PUBLIC",
         "isFork": is_fork,
         "primaryLanguage": language.map(|name| json!({ "name": name, "color": language_color(name) })),
+        "languages": { "edges": language
+            .map(|name| json!({ "size": 100, "node": { "name": name, "color": language_color(name) } }))
+            .into_iter()
+            .collect::<Vec<_>>() },
     })
 }
 

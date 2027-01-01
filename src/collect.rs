@@ -61,7 +61,10 @@ impl GraphqlClient for GhCli {
 
 const ACCOUNT_QUERY: &str =
     "query($login: String!) { user(login: $login) { databaseId createdAt } }";
-const REPOSITORY_FIELDS: &str = "nodes { databaseId visibility isFork primaryLanguage { name color } } pageInfo { hasNextPage endCursor }";
+const REPOSITORY_FIELDS: &str = "nodes { databaseId visibility isFork \
+    primaryLanguage { name color } \
+    languages(first: 100, orderBy: { field: SIZE, direction: DESC }) { \
+    edges { size node { name color } } } } pageInfo { hasNextPage endCursor }";
 const CALENDAR_QUERY: &str = "query($login: String!, $from: DateTime!, $to: DateTime!) { \
     user(login: $login) { contributionsCollection(from: $from, to: $to) { \
     contributionCalendar { weeks { contributionDays { date contributionCount } } } } } }";
@@ -128,7 +131,7 @@ pub fn collect_account_snapshot(
     Ok(account_snapshot)
 }
 
-/// Follow every page of one repository connection on the user, recording each primary
+/// Follow every page of one repository connection on the user, recording each
 /// language's color as it goes.
 fn collect_repositories(
     github: &impl GraphqlClient,
@@ -182,34 +185,49 @@ fn read_repository(
     };
     let primary_language = match read_field(repository_node, "primaryLanguage")? {
         Value::Null => None,
-        language => {
-            let language_name = read_str(language, "name")?.to_owned();
-            let language_color = match read_field(language, "color")? {
-                Value::Null => None,
-                color => Some(
-                    LanguageColor::try_from(color.as_str().ok_or_else(|| {
-                        CollectionError::UnexpectedResponse(format!(
-                            "{language_name} color is not text"
-                        ))
-                    })?)
-                    .map_err(CollectionError::UnexpectedResponse)?,
-                ),
-            };
-            if let Some(recorded_color) =
-                language_colors.insert(language_name.clone(), language_color)
-                && recorded_color != language_color
-            {
-                return Err(CollectionError::ConflictingLanguageColor(language_name));
-            }
-            Some(language_name)
-        }
+        language => Some(read_language(language, language_colors)?),
+    };
+    // GitHub has no language connection to give for a repository it has not analyzed.
+    let language_sizes = match read_field(repository_node, "languages")? {
+        Value::Null => BTreeMap::new(),
+        languages => read_array(languages, "edges")?
+            .iter()
+            .map(|edge| {
+                let language_name = read_language(read_field(edge, "node")?, language_colors)?;
+                Ok((language_name, read_u64(edge, "size")?))
+            })
+            .collect::<Result<_, CollectionError>>()?,
     };
     Ok(RepositoryObservation {
         repository_id: read_u64(repository_node, "databaseId")?,
         visibility,
         is_fork: read_bool(repository_node, "isFork")?,
         primary_language,
+        language_sizes,
     })
+}
+
+/// Read one language's name, recording its color and failing if GitHub gave it another.
+fn read_language(
+    language: &Value,
+    language_colors: &mut BTreeMap<String, Option<LanguageColor>>,
+) -> Result<String, CollectionError> {
+    let language_name = read_str(language, "name")?.to_owned();
+    let language_color = match read_field(language, "color")? {
+        Value::Null => None,
+        color => Some(
+            LanguageColor::try_from(color.as_str().ok_or_else(|| {
+                CollectionError::UnexpectedResponse(format!("{language_name} color is not text"))
+            })?)
+            .map_err(CollectionError::UnexpectedResponse)?,
+        ),
+    };
+    if let Some(recorded_color) = language_colors.insert(language_name.clone(), language_color)
+        && recorded_color != language_color
+    {
+        return Err(CollectionError::ConflictingLanguageColor(language_name));
+    }
+    Ok(language_name)
 }
 
 /// Collect the calendar in year-long windows from the account's creation date through the

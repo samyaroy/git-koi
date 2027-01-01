@@ -138,6 +138,10 @@ pub struct RepositoryObservation {
     /// Omitting the field is an error because absence of data is not an observation.
     #[serde(deserialize_with = "Option::deserialize")]
     pub primary_language: Option<String>,
+    /// Bytes of code per language, keyed by GitHub's unchanged language names. Empty in
+    /// snapshots collected before sizes were recorded, or when GitHub detects no code.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub language_sizes: BTreeMap<String, u64>,
 }
 
 /// A repository's visibility, as GitHub's API names it.
@@ -159,8 +163,10 @@ pub const COUNT_FORKS: bool = false;
 
 /// Calculate fractions of eligible projects, keyed by unchanged language names.
 ///
-/// Each distinct repository of any visibility with a known primary language has
-/// one vote; a fork votes only while COUNT_FORKS is on. Identical observations count
+/// Each distinct repository of any visibility with a known language has one vote,
+/// split across all its languages by their bytes of code, so a large repository counts
+/// no more than a small one. Without recorded sizes the whole vote goes to the primary
+/// language. A fork votes only while COUNT_FORKS is on. Identical observations count
 /// once; conflicting observations for the same ID fail rather than let input order
 /// determine the answer. No additional contribution or age rules apply. The input is
 /// borrowed without mutation.
@@ -183,27 +189,30 @@ pub fn calculate_language_shares(
         }
     }
 
-    let mut language_repository_counts = BTreeMap::new();
+    let mut language_votes: BTreeMap<String, f64> = BTreeMap::new();
+    let mut eligible_repository_count = 0_usize;
     for repository_observation in distinct_repositories.values() {
         if repository_observation.is_fork && !COUNT_FORKS {
             continue;
         }
-        if let Some(language_name) = &repository_observation.primary_language {
-            *language_repository_counts
-                .entry(language_name.clone())
-                .or_insert(0_usize) += 1;
+        let language_sizes = &repository_observation.language_sizes;
+        let total_size: f64 = language_sizes.values().map(|&size| size as f64).sum();
+        if total_size > 0.0 {
+            for (language_name, &size) in language_sizes.iter().filter(|(_, size)| **size > 0) {
+                *language_votes.entry(language_name.clone()).or_default() +=
+                    size as f64 / total_size;
+            }
+        } else if let Some(language_name) = &repository_observation.primary_language {
+            *language_votes.entry(language_name.clone()).or_default() += 1.0;
+        } else {
+            continue;
         }
+        eligible_repository_count += 1;
     }
 
-    let eligible_repository_count: usize = language_repository_counts.values().sum();
-    Ok(language_repository_counts
+    Ok(language_votes
         .into_iter()
-        .map(|(language_name, repository_count)| {
-            (
-                language_name,
-                repository_count as f64 / eligible_repository_count as f64,
-            )
-        })
+        .map(|(language_name, votes)| (language_name, votes / eligible_repository_count as f64))
         .collect())
 }
 
